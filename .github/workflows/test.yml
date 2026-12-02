@@ -150,7 +150,7 @@ jobs:
         echo "Database seeded successfully!"
 
     - name: Run Selenium Automation Tests
-      run: mvn test -Dtest="*IT,*SeleniumTest,*UITest" -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
+      run: mvn test -Ptestng
 
     - name: Publish UI Test Summary
       if: always()

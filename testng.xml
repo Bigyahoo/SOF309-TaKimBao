@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<suite name="Vstay Selenium TestNG Suite" verbose="1">
+    <test name="Vstay UI Automation Tests">
+        <classes>
+            <class name="com.vstay.ui.VstaySeleniumIT"/>
+        </classes>
+    </test>
+</suite>

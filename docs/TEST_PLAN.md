@@ -6,7 +6,8 @@
 ---
 ## 1. THÔNG TIN DỰ ÁN
 * **Tên đề tài:** Hệ thống Quản lý và Đặt phòng Khách sạn "Vstay" (Vstay.vn)
-* **Công nghệ:** Java 17, Jakarta Servlet 6.0, Hibernate ORM 6.4.4.Final, Microsoft SQL Server, JSP & JSTL 3.0, Jackson Databind 2.9.1, Lombok 1.18.30, Apache Tomcat 10.1, Apache Maven 3.9+
+* **Công nghệ ứng dụng:** Java 17, Jakarta Servlet 6.0, Hibernate ORM 6.4.4.Final (`hibernate.use_nationalized_character_data=true` hỗ trợ `NVARCHAR` tiếng Việt trên SQL Server), Microsoft SQL Server (`mssql-jdbc 12.6.1.jre11`), JSP & JSTL 3.0, Jackson Databind 2.9.1, Lombok 1.18.30, Jakarta Mail 2.0.1, Apache Tomcat 10.1, Apache Maven 3.9+
+* **Công nghệ kiểm thử & CI/CD:** JUnit Jupiter 5.10.2, Mockito 5.11.0, TestNG 7.12.0, Selenium Java 4.54.0 (Chrome Headless), Maven Surefire 3.2.5, GitHub Actions (Docker SQL Server 2022 + Tomcat 10.1 + Chrome)
 * **URL chạy local:** `http://localhost:8080/vstay`
 
 ## 2. QUY TẮC NGHIỆP VỤ (BUSINESS RULES)
@@ -53,14 +54,11 @@ Chức năng dành riêng cho quản trị viên (yêu cầu vai trò `ADMIN`, �
   * Hiển thị thống kê tổng quan: Tổng số lượng khách sạn, Tổng số lượt đặt phòng.
 
 * **Thêm mới (Create):**
-  * Form gồm: Tên khách sạn (`name`), Danh mục (`category`), Thành phố (`city`), Địa chỉ (`address`), Giá bán (`price`), Giá gốc (`oldPrice`), Số sao (`stars`), Điểm đánh giá (`rating`), Ảnh đại diện (`image`), Mô tả (`description`), Đánh dấu nổi bật (`featured`), Tiện ích (`amenities`).
-  * **Validation:**
-    * Tên khách sạn (`name`): Bắt buộc, không được để trống.
-    * Thành phố (`city`): Bắt buộc.
-    * Giá bán (`price`): Bắt buộc, kiểu số nguyên dương > 0.
-    * Số sao (`stars`): Trong khoảng từ 1 đến 5 sao.
-    * Điểm đánh giá (`rating`): Số thực từ 0.0 đến 10.0.
-  * **Tự động tính toán:** Nếu `oldPrice > price`, hệ thống tự động tính phần trăm giảm giá:
+  * Form gồm: Tên khách sạn (`name`), Danh mục (`category`), Thành phố (`city`), Địa chỉ (`address`), Giá bán (`price`), Giá gốc (`oldPrice`), Số sao (`stars`), Điểm đánh giá (`rating`), Ảnh đại diện (`image`), Mô tả (`description`), Đánh dấu nổi bật (`featured`), Tiện ích (`amenities`), cùng các trường bổ sung (`badge`, `badgeSub`, `roomType`, `urgency`, `distance`, `inclusions`, `ratingText`).
+  * **Validation & Giá trị mặc định:**
+    * Trên giao diện (`admin.jsp`): Bắt buộc nhập `name`, `category`, `city`, `address`, `price` ($\ge 100,000$).
+    * Trên `AdminServlet`: Nếu thiếu tham số sẽ áp dụng mặc định an toàn (`name="Khách sạn mới"`, `category="Khách sạn"`, `city="Đà Nẵng"`, `stars=4`, `rating=8.5`, `price=0`).
+  * **Tự động tính toán:** Nếu `oldPrice != null && oldPrice > price && price > 0`, hệ thống tự động tính phần trăm giảm giá (ngược lại giữ `0%`):
     $$\text{discountPercent} = \text{round}\left(\frac{\text{oldPrice} - \text{price}}{\text{oldPrice}} \times 100\right)$$
   * Thêm thành công $\rightarrow$ lưu vào cơ sở dữ liệu, chuyển hướng về bảng danh sách quản trị.
 
@@ -75,18 +73,17 @@ Chức năng dành riêng cho quản trị viên (yêu cầu vai trò `ADMIN`, �
   * Cập nhật lại danh sách khách sạn sau khi xóa.
 
 ### 2.5. Chức năng Tìm kiếm & Lọc Khách sạn (Search & Filter)
-* **Các tiêu chí tìm kiếm/lọc:**
-  * `location` / `q`: Từ khóa tìm kiếm theo tên khách sạn, địa chỉ hoặc thành phố (hỗ trợ tiếng Việt có dấu).
-  * `city`: Lọc chính xác theo thành phố/tỉnh thành.
+* **Các tiêu chí tìm kiếm/lọc (`SearchServlet` & `HotelDAO`):**
+  * `location`: Từ khóa tìm kiếm theo thành phố (`LOWER(city) LIKE :city`, hỗ trợ tiếng Việt có dấu).
   * `minPrice` & `maxPrice`: Khoảng giá mỗi đêm ($\ge 0$).
-  * `stars`: Lọc khách sạn có số sao $\ge$ giá trị chọn (1 - 5 sao).
-  * `category`: Lọc theo loại hình (`resort`, `hotel`, `boutique`, `apartment`,...).
-  * `sort`: Sắp xếp theo `price_asc` (giá tăng dần), `price_desc` (giá giảm dần), `rating` (đánh giá cao nhất), `discount` (giảm giá nhiều nhất), hoặc `recommended` (mặc định).
-  * `page`: Phân trang dữ liệu, mặc định 9 khách sạn/trang.
+  * `stars`: Lọc khách sạn có số sao **bằng đúng** giá trị chọn (`stars = :stars`, 1 - 5 sao).
+  * `category`: Lọc theo loại hình (`Resort`, `Khách sạn`, `Villa`, `Homestay`, so khớp `LOWER(category) LIKE :category`).
+  * `sort`: Sắp xếp theo `price-asc` (giá tăng dần), `price-desc` (giá giảm dần), `rating` (đánh giá cao nhất), `discount` (giảm giá nhiều nhất), hoặc `recommended` (mặc định: `featured DESC, rating DESC`).
+  * `page`: Phân trang dữ liệu, mặc định 9 khách sạn/trang (giá trị $\le 0$ hoặc không phải số được kẹp về `1`).
 * **Xử lý:**
   * Xây dựng câu truy vấn động HQL (Hibernate) an toàn chống SQL Injection.
-  * Trả về danh sách kết quả, tổng số lượng kết quả, số trang và danh sách thành phố để gợi ý.
-  * Nếu không có kết quả phù hợp $\rightarrow$ hiển thị thông báo "Không tìm thấy khách sạn phù hợp".
+  * Trả về danh sách kết quả, tổng số lượng kết quả, tổng số trang và danh sách thành phố để gợi ý.
+  * Nếu không có kết quả phù hợp $\rightarrow$ hiển thị thông báo không tìm thấy chỗ nghỉ phù hợp.
 
 ### 2.6. Chức năng Chi tiết Khách sạn (Hotel Details)
 * Truy cập đường dẫn `/details?id={hotelId}`.
@@ -106,9 +103,9 @@ Chức năng dành riêng cho quản trị viên (yêu cầu vai trò `ADMIN`, �
   * Thông tin phòng: `hotelId`, `roomType`, `checkIn`, `checkOut`, `nights`.
   * Thanh toán & Yêu cầu: `paymentMethod` (MoMo, VNPay, ZaloPay, Thanh toán tại quầy), `specialRequests`, `specialNotes`.
 * **Validation & Tính toán:**
-  * `checkIn` $\ge$ ngày hiện tại; `checkOut` > `checkIn`.
-  * `nights` $\ge 1$.
-  * `totalPrice` = `nights` $\times$ Đơn giá phòng.
+  * Nếu thiếu hoặc sai định dạng ngày `checkIn`/`checkOut`, mặc định lần lượt là `hôm nay + 1 ngày` và `hôm nay + 2 ngày`.
+  * `nights` được kẹp tối thiểu $\ge 1$.
+  * Nếu có `totalPrice` (> 0) thì lấy theo tham số đã lọc ký tự số; nếu `totalPrice == 0` và có `hotel` thì tính `totalPrice = hotel.getPrice() * nights`.
   * Tích lũy điểm V-Points: 
     $$\text{vPointsEarned} = \lfloor\text{totalPrice} / 10,000\rfloor \quad (1\text{ điểm cho mỗi }10,000\text{ VNĐ})$$
 * **Mã đặt phòng:** Tự động sinh mã duy nhất định dạng `VS<timestamp>` (Ví dụ: `VS1731912345678`).
@@ -133,3 +130,23 @@ Chức năng dành riêng cho quản trị viên (yêu cầu vai trò `ADMIN`, �
 * Đường dẫn `/about`.
 * Form gồm: `name` (bắt buộc), `email` (bắt buộc), `phone`, `topic`, `message`.
 * Gửi thành công $\rightarrow$ lưu vào bảng `contacts`, thông báo cảm ơn người dùng.
+
+---
+## 3. CẤU TRÚC KIỂM THỬ & TỰ ĐỘNG HÓA (TEST ARCHITECTURE & CI/CD)
+
+### 3.1. Phân tầng Kiểm thử trong Dự án
+* **Unit Tests (`src/test/java/com/poly/sof309/servlet/*Test.java`) — JUnit 5 + Mockito:**
+  * Gồm 11 lớp kiểm thử (`AboutServletTest`, `AccountServletTest`, `AdminServletTest`, `CheckoutServletTest`, `DetailsServletTest`, `FavoriteServletTest`, `HomeServletTest`, `LoginServletTest`, `LogoutServletTest`, `RegisterServletTest`, `SearchServletTest`) với tổng cộng **149 test cases**.
+  * Chạy độc lập không cần SQL Server hay Tomcat bằng Maven profile mặc định `unit-tests` (`surefire-junit-platform`), loại trừ `**/*IT.java`.
+  * Sử dụng `src/test/resources/logging.properties` để giữ log Surefire sạch sẽ khi kiểm thử các nhánh ngoại lệ.
+* **UI / Integration Automation Tests (`src/test/java/com/poly/sof309/ui/`) — TestNG + Selenium:**
+  * `VstaySeleniumIT.java`: Kiểm thử E2E bằng trình duyệt Chrome headless qua **TestNG** (`testng.xml`), sử dụng:
+    * `groups = "smoke"` cho các luồng kiểm thử trọng yếu (`homepageLoads`, `searchHotelsByLocation`, `loginPageLoads`, `loginWithMultipleAccounts`, `adminCreateAndDeleteHotel`).
+    * Ràng buộc `dependsOnMethods` đảm bảo thứ tự phụ thuộc giữa tải trang và các thao tác tiếp theo.
+    * `@DataProvider(name = "accountCredentials")` kiểm thử tự động nhiều loại tài khoản (`USER`, `ADMIN`, sai mật khẩu, email không tồn tại).
+  * `ScreenshotListener.java` (`ITestListener`) & `WebDriverProvider.java`: Tự động chụp ảnh màn hình PNG vào `target/screenshots/` ngay khi ca kiểm thử Selenium thất bại (`onTestFailure`) rồi mới đóng `WebDriver`.
+  * Chạy qua Maven profile `testng`: `mvn test -Ptestng` (hoặc lọc nhóm `mvn test -Ptestng -Dgroups=smoke`).
+
+### 3.2. Quy trình CI/CD (`.github/workflows/test.yml`)
+1. **Job `unit-test`:** Chạy `mvn clean test -Dtest="*Test,!*UITest,!*SeleniumTest,!*IT"`, xuất bảng tổng hợp JUnit vào GitHub Actions Summary qua `.github/scripts/junit_summary.py` và upload artifact `unit-test-reports`.
+2. **Job `ui-automation-test` (`needs: unit-test`):** Khởi chạy SQL Server 2022 (`VstayDB COLLATE Vietnamese_CI_AS`) và Apache Tomcat 10.1 bằng Docker, nạp dữ liệu mẫu qua `/seed?force=true`, chạy `mvn test -Ptestng`, xuất báo cáo TestNG/JUnit Summary, đồng thời upload `failure-screenshots` (khi fail) và `ui-test-reports` (luôn luôn).

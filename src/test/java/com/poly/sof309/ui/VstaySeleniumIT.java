@@ -1,25 +1,26 @@
 package com.vstay.ui;
 
-import org.junit.jupiter.api.*;
-import org.openqa.selenium.*;
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
+import org.testng.ITestResult;
+import org.testng.annotations.*;
 
 import java.time.Duration;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.testng.Assert.*;
 
 /**
- * End-to-End Selenium UI Automation Tests for Vstay.vn.
+ * End-to-End Selenium UI Automation Tests for Vstay.vn using TestNG.
  *
- * Named *IT.java so Maven Surefire skips it during plain `mvn test` (unit tests)
- * and executes it in CI when running `-Dtest="*IT"`.
+ * Executed via Maven `testng` profile (`mvn test -Ptestng` or `mvn test -Ptestng -Dgroups=smoke`).
  */
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@DisplayName("Vstay.vn — Selenium UI Automation Tests")
-class VstaySeleniumIT {
+@Listeners(ScreenshotListener.class)
+public class VstaySeleniumIT implements WebDriverProvider {
 
     private static final String BASE_URL =
             System.getProperty("vstay.baseUrl", "http://localhost:8080/vstay");
@@ -27,8 +28,10 @@ class VstaySeleniumIT {
     private WebDriver driver;
     private WebDriverWait wait;
 
-    @BeforeEach
-    void setUp() {
+    @BeforeMethod(alwaysRun = true)
+    public void setUp() {
+        quitDriver();
+
         ChromeOptions options = new ChromeOptions();
         options.addArguments("--headless=new");
         options.addArguments("--no-sandbox");
@@ -40,17 +43,37 @@ class VstaySeleniumIT {
         wait = new WebDriverWait(driver, Duration.ofSeconds(15));
     }
 
-    @AfterEach
-    void tearDown() {
-        if (driver != null) {
-            driver.quit();
+    @AfterMethod(alwaysRun = true)
+    public void tearDown(ITestResult result) {
+        // Leave driver open on failure so ScreenshotListener.onTestFailure can capture the page first.
+        if (result.getStatus() != ITestResult.FAILURE) {
+            quitDriver();
         }
     }
 
-    @Test
-    @Order(1)
-    @DisplayName("UI-01: Homepage loads successfully with hero search form")
-    void homepageLoads() {
+    @AfterClass(alwaysRun = true)
+    public void cleanUpRemainingDriver() {
+        quitDriver();
+    }
+
+    @Override
+    public WebDriver getDriver() {
+        return driver;
+    }
+
+    @Override
+    public void quitDriver() {
+        if (driver != null) {
+            try {
+                driver.quit();
+            } finally {
+                driver = null;
+            }
+        }
+    }
+
+    @Test(groups = {"smoke", "ui"}, description = "UI-01: Homepage loads successfully with hero search form")
+    public void homepageLoads() {
         driver.get(BASE_URL + "/");
 
         wait.until(ExpectedConditions.presenceOfElementLocated(By.id("heroSearchForm")));
@@ -59,10 +82,12 @@ class VstaySeleniumIT {
         assertTrue(driver.findElement(By.id("inputLocation")).isDisplayed());
     }
 
-    @Test
-    @Order(2)
-    @DisplayName("UI-02: Search hotels by location from homepage")
-    void searchHotelsByLocation() {
+    @Test(
+            groups = {"smoke", "search"},
+            dependsOnMethods = {"homepageLoads"},
+            description = "UI-02: Search hotels by location from homepage"
+    )
+    public void searchHotelsByLocation() {
         driver.get(BASE_URL + "/");
 
         WebElement locationInput = wait.until(
@@ -71,14 +96,11 @@ class VstaySeleniumIT {
         locationInput.sendKeys("Đà Nẵng");
         driver.findElement(By.id("btnSubmitHeroSearch")).click();
 
-        // Wait for the search results page to load
         wait.until(ExpectedConditions.urlContains("/search"));
 
-        // Verify the URL carries the location query param (proves form submission worked)
         assertTrue(driver.getCurrentUrl().contains("location="),
                 "URL must contain 'location=' parameter after submitting search");
 
-        // Verify the results count element is present and renders a valid non-negative integer
         WebElement countEl = wait.until(
                 ExpectedConditions.visibilityOfElementLocated(By.id("totalHotelsCount")));
         String rawCount = countEl.getText().trim();
@@ -91,52 +113,29 @@ class VstaySeleniumIT {
                 "Check that /seed?force=true ran successfully before this test.");
     }
 
-    @Test
-    @Order(3)
-    @DisplayName("UI-03: Login fails with wrong password and shows error banner")
-    void loginFailsWithWrongPassword() {
+    @Test(groups = {"smoke", "auth"}, description = "UI-03: Login page loads with email and password fields")
+    public void loginPageLoads() {
         driver.get(BASE_URL + "/login");
 
         WebElement emailInput = wait.until(
                 ExpectedConditions.visibilityOfElementLocated(By.id("login-email")));
         WebElement passInput = driver.findElement(By.id("login-password"));
 
-        emailInput.clear();
-        emailInput.sendKeys("demo@vstay.vn");
-        passInput.clear();
-        passInput.sendKeys("wrongpassword");
-        driver.findElement(By.id("btn-login-submit")).click();
-
-        WebElement errorAlert = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(By.cssSelector("#panel-login .alert-error")));
-        assertFalse(errorAlert.getText().isBlank(), "Error alert should have message");
+        assertTrue(emailInput.isDisplayed(), "Login email input should be visible");
+        assertTrue(passInput.isDisplayed(), "Login password input should be visible");
     }
 
-    @Test
-    @Order(4)
-    @DisplayName("UI-04: Login succeeds as standard USER and redirects to homepage")
-    void loginSuccessAsUser() {
-        driver.get(BASE_URL + "/login");
-
-        WebElement emailInput = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(By.id("login-email")));
-        WebElement passInput = driver.findElement(By.id("login-password"));
-
-        emailInput.clear();
-        emailInput.sendKeys("demo@vstay.vn");
-        passInput.clear();
-        passInput.sendKeys("demo123");
-        driver.findElement(By.id("btn-login-submit")).click();
-
-        wait.until(ExpectedConditions.not(ExpectedConditions.urlContains("/login")));
-        assertFalse(driver.getCurrentUrl().contains("/admin"),
-                "Standard USER must not redirect to /admin");
+    @DataProvider(name = "accountCredentials")
+    public Object[][] accountCredentials() {
+        return new Object[][]{
+                {"demo@vstay.vn", "demo123", true, false, "Standard USER valid login"},
+                {"admin@vstay.vn", "admin123", true, true, "ADMIN valid login"},
+                {"demo@vstay.vn", "wrongpassword", false, false, "Valid email with wrong password"},
+                {"nonexistent@vstay.vn", "SomePass123!", false, false, "Unregistered account login"}
+        };
     }
 
-    @Test
-    @Order(5)
-    @DisplayName("UI-05: Admin login and Create + Delete hotel CRUD flow")
-    void adminCreateAndDeleteHotel() {
+    private void submitLoginForm(String email, String password) {
         driver.get(BASE_URL + "/login");
 
         WebElement emailInput = wait.until(
@@ -144,10 +143,51 @@ class VstaySeleniumIT {
         WebElement passInput = driver.findElement(By.id("login-password"));
 
         emailInput.clear();
-        emailInput.sendKeys("admin@vstay.vn");
+        emailInput.sendKeys(email);
         passInput.clear();
-        passInput.sendKeys("admin123");
+        passInput.sendKeys(password);
         driver.findElement(By.id("btn-login-submit")).click();
+    }
+
+    @Test(
+            groups = {"smoke", "auth"},
+            dataProvider = "accountCredentials",
+            dependsOnMethods = {"loginPageLoads"},
+            description = "UI-04: Login verification across multiple accounts via DataProvider"
+    )
+    public void loginWithMultipleAccounts(
+            String email,
+            String password,
+            boolean expectSuccess,
+            boolean expectAdmin,
+            String scenario
+    ) {
+        submitLoginForm(email, password);
+
+        if (expectSuccess) {
+            wait.until(ExpectedConditions.not(ExpectedConditions.urlContains("/login")));
+            if (expectAdmin) {
+                assertTrue(driver.getCurrentUrl().contains("/admin"),
+                        scenario + ": ADMIN account must redirect to /admin");
+            } else {
+                assertFalse(driver.getCurrentUrl().contains("/admin"),
+                        scenario + ": Standard USER must not redirect to /admin");
+            }
+        } else {
+            WebElement errorAlert = wait.until(
+                    ExpectedConditions.visibilityOfElementLocated(By.cssSelector("#panel-login .alert-error")));
+            assertFalse(errorAlert.getText().isBlank(),
+                    scenario + ": Error alert should display message");
+        }
+    }
+
+    @Test(
+            groups = {"smoke", "admin"},
+            dependsOnMethods = {"loginWithMultipleAccounts"},
+            description = "UI-05: Admin login and Create + Delete hotel CRUD flow"
+    )
+    public void adminCreateAndDeleteHotel() {
+        submitLoginForm("admin@vstay.vn", "admin123");
 
         wait.until(ExpectedConditions.urlContains("/admin"));
 
@@ -161,7 +201,6 @@ class VstaySeleniumIT {
         wait.until(ExpectedConditions.textToBePresentInElementLocated(
                 By.id("adminHotelsTable"), uniqueHotelName));
 
-        // Clean up the created hotel row via its delete button
         WebElement row = driver.findElement(By.xpath(
                 "//table[@id='adminHotelsTable']//tr[contains(., '" + uniqueHotelName + "')]"));
         row.findElement(By.cssSelector("button[type='submit']")).click();
