@@ -154,7 +154,9 @@ jobs:
 
     - name: Publish UI Test Summary
       if: always()
-      run: python3 .github/scripts/junit_summary.py "Selenium UI Automation Test Results"
+      run: |
+        python3 .github/scripts/testng_summary.py target/surefire-reports/testng-results.xml
+        python3 .github/scripts/junit_summary.py "Selenium Surefire Summary"
 
     - name: Print Container Logs on Failure
       if: failure()
@@ -171,6 +173,23 @@ jobs:
         name: failure-screenshots
         path: target/screenshots/
         if-no-files-found: ignore
+
+    - name: Upload TestNG HTML & XML Report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: testng-report
+        path: |
+          target/surefire-reports/testng-results.xml
+          target/surefire-reports/emailable-report.html
+          target/surefire-reports/index.html
+          target/surefire-reports/testng-reports.css
+          target/surefire-reports/testng-reports1.css
+          target/surefire-reports/testng-reports.js
+          target/surefire-reports/testng-reports2.js
+          target/surefire-reports/jquery-3.6.0.min.js
+          target/surefire-reports/Vstay Selenium TestNG Suite/
+        if-no-files-found: warn
 
     - name: Upload Automation Test Reports
       if: always()

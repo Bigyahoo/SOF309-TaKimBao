@@ -19,6 +19,7 @@ import static org.testng.Assert.*;
  *
  * Executed via Maven `testng` profile (`mvn test -Ptestng` or `mvn test -Ptestng -Dgroups=smoke`).
  */
+// How does this work again?
 @Listeners(ScreenshotListener.class)
 public class VstaySeleniumIT implements WebDriverProvider {
 
